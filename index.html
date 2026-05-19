@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Blind</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/universal-sentence-encoder@1.3.3/dist/universal-sentence-encoder.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#05070e;
+  --s1:#090d18;
+  --s2:#0e1525;
+  --s3:#131c30;
+  --border:#1a2740;
+  --border2:#1f3050;
+  --accent:#4f8ef7;
+  --accent2:#7c5bf6;
+  --green:#10b981;
+  --red:#f43f5e;
+  --yellow:#f59e0b;
+  --text:#dde6f5;
+  --text2:#7a9bc4;
+  --text3:#3d5a7a;
+  --user-bg:#0f1e38;
+  --ai-bg:#0c1524;
+}
+html,body{height:100%;overflow:hidden}
+body{
+  background:var(--bg);color:var(--text);
+  font-family:'Syne',sans-serif;
+  display:flex;flex-direction:column;
+  background-image:radial-gradient(ellipse 80% 50% at 50% -10%,rgba(79,142,247,0.07) 0%,transparent 70%);
+}
+::-webkit-scrollbar{width:2px}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+
+/* ── OVERLAYS ── */
+.overlay{
+  position:fixed;inset:0;background:var(--bg);
+  display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  z-index:200;padding:24px;
+  background-image:radial-gradient(ellipse 60% 40% at 50% 90%,rgba(79,142,247,0.06) 0%,transparent 70%);
+}
+.ov-logo{
+  width:64px;height:64px;margin-bottom:18px;
+  background:linear-gradient(135deg,#0f1f3a,#1a2f50);
+  border:1.5px solid var(--border2);border-radius:18px;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 0 40px rgba(79,142,247,0.15);
+}
+.ov-title{font-size:30px;font-weight:800;letter-spacing:-1px;
+  background:linear-gradient(135deg,#dde6f5,#7a9bc4);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  margin-bottom:4px;}
+.ov-sub{font-family:'Space Mono',monospace;font-size:11px;color:var(--text3);letter-spacing:2px;text-transform:uppercase;margin-bottom:32px}
+.spin{width:36px;height:36px;border:2.5px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:rot 0.8s linear infinite;margin-bottom:14px}
+@keyframes rot{to{transform:rotate(360deg)}}
+.ov-msg{font-size:13px;color:var(--text2);font-family:'Space Mono',monospace;text-align:center;line-height:1.7}
+.ov-prog{
+  width:200px;height:3px;background:var(--border);
+  border-radius:2px;overflow:hidden;margin-top:16px;
+}
+.ov-bar{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:2px;transition:width 0.4s;width:0%}
+
+/* ── HEADER ── */
+.hdr{
+  background:rgba(9,13,24,0.95);
+  border-bottom:1px solid var(--border);
+  padding:11px 14px;
+  display:flex;align-items:center;justify-content:space-between;
+  flex-shrink:0;backdrop-filter:blur(10px);
+  position:relative;z-index:10;
+}
+.hdr-l{display:flex;align-items:center;gap:10px}
+.hdr-logo{
+  width:34px;height:34px;border-radius:9px;
+  background:linear-gradient(135deg,#0f1f3a,#1a2f50);
+  border:1px solid var(--border2);flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+}
+.hdr-name{font-size:18px;font-weight:800;letter-spacing:-0.5px}
+.hdr-tag{font-size:10px;color:var(--text3);font-family:'Space Mono',monospace;letter-spacing:1px;margin-top:1px}
+.hdr-r{display:flex;align-items:center;gap:8px}
+.mpill{
+  display:flex;align-items:center;gap:5px;
+  padding:5px 10px;border-radius:20px;
+  background:var(--s2);border:1px solid var(--border);
+  font-family:'Space Mono',monospace;font-size:10px;color:var(--text2);
+}
+.mdot{width:6px;height:6px;border-radius:50%;background:var(--yellow);flex-shrink:0}
+.mdot.on{background:var(--green)}
+.mdot.blink{animation:blink 1s ease infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.2}}
+.new-btn{
+  display:flex;align-items:center;gap:5px;
+  padding:6px 11px;border-radius:8px;border:1px solid var(--border2);
+  background:var(--s2);color:var(--text2);
+  font-family:'Space Mono',monospace;font-size:10px;
+  cursor:pointer;transition:all 0.2s;
+}
+.new-btn:active{background:var(--s3);color:var(--text)}
+.new-btn svg{width:12px;height:12px}
+.kpill{
+  display:flex;align-items:center;gap:4px;
+  font-family:'Space Mono',monospace;font-size:10px;color:var(--text3);
+}
+.knum{color:var(--accent);font-weight:700;font-size:12px}
+
+/* ── CHAT AREA ── */
+#chat{
+  flex:1;overflow-y:auto;padding:16px 14px;
+  display:flex;flex-direction:column;gap:20px;
+}
+
+/* ── WELCOME ── */
+#welcome{
+  flex:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  padding:32px 20px;text-align:center;
+}
+.wlc-icon{
+  width:72px;height:72px;margin-bottom:20px;
+  background:linear-gradient(135deg,#0f1f3a,#1a2f50);
+  border:1.5px solid var(--border2);border-radius:20px;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 0 60px rgba(79,142,247,0.1);
+}
+.wlc-title{font-size:26px;font-weight:800;letter-spacing:-0.8px;margin-bottom:8px;
+  background:linear-gradient(135deg,#dde6f5,#7a9bc4);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+.wlc-sub{font-size:13px;color:var(--text3);line-height:1.7;font-family:'Space Mono',monospace;margin-bottom:28px}
+.wlc-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chip{
+  padding:8px 14px;border-radius:20px;
+  border:1px solid var(--border2);background:var(--s2);
+  font-size:12px;color:var(--text2);cursor:pointer;
+  font-family:'Space Mono',monospace;transition:all 0.2s;
+}
+.chip:active{background:var(--s3);border-color:var(--accent);color:var(--accent)}
+
+/* ── MESSAGES ── */
+.msg-wrap{display:flex;flex-direction:column;gap:4px;animation:fadeUp 0.3s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.msg-user{align-self:flex-end;max-width:82%}
+.msg-ai{align-self:flex-start;max-width:100%}
+.msg-label{font-size:10px;font-family:'Space Mono',monospace;color:var(--text3);letter-spacing:1px;text-transform:uppercase;margin-bottom:5px;padding:0 2px}
+.msg-label.right{text-align:right}
+
+/* USER BUBBLE */
+.bubble-user{
+  background:var(--user-bg);
+  border:1px solid var(--border2);
+  border-radius:16px 16px 4px 16px;
+  padding:12px 15px;
+  font-size:14px;line-height:1.6;color:var(--text);
+}
+
+/* AI ANSWER */
+.answer-card{
+  background:var(--ai-bg);
+  border:1px solid var(--border);
+  border-radius:4px 16px 16px 16px;
+  overflow:hidden;
+}
+.answer-body{padding:16px 15px}
+.answer-text{
+  font-size:14px;line-height:1.8;color:var(--text);
+  margin-bottom:12px;
+}
+.answer-text .key{font-size:15px;font-weight:700;color:#e8f0ff}
+.answer-text .term{font-weight:600;color:var(--text)}
+.answer-text .lead{font-size:16px;font-weight:700;color:#ffffff;display:block;margin-bottom:6px}
+
+/* CONFIDENCE */
+.conf-row{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.conf-label{font-family:'Space Mono',monospace;font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:0.5px;white-space:nowrap}
+.conf-track{flex:1;height:4px;background:var(--border);border-radius:2px;overflow:hidden}
+.conf-fill{height:100%;border-radius:2px;transition:width 0.8s cubic-bezier(0.4,0,0.2,1)}
+.conf-pct{font-family:'Space Mono',monospace;font-size:11px;font-weight:700;white-space:nowrap}
+
+/* SOURCES */
+.sources{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px}
+.src{
+  padding:3px 9px;border-radius:20px;font-size:10px;
+  font-family:'Space Mono',monospace;letter-spacing:0.3px;
+  background:rgba(79,142,247,0.1);color:var(--accent);
+  border:1px solid rgba(79,142,247,0.2);
+}
+.src.db2{background:rgba(124,91,246,0.1);color:#9f7afe;border-color:rgba(124,91,246,0.2)}
+
+/* FEEDBACK */
+.feedback-row{
+  display:flex;align-items:center;gap:8px;
+  padding:10px 15px;
+  background:rgba(255,255,255,0.02);
+  border-top:1px solid var(--border);
+}
+.fb-label{font-size:11px;color:var(--text3);font-family:'Space Mono',monospace;flex:1}
+.fb-btn{
+  display:flex;align-items:center;gap:5px;
+  padding:5px 12px;border-radius:8px;border:1px solid var(--border);
+  background:none;color:var(--text2);cursor:pointer;
+  font-family:'Space Mono',monospace;font-size:10px;
+  transition:all 0.2s;
+}
+.fb-btn svg{width:13px;height:13px}
+.fb-btn.good:active,.fb-btn.good.active{background:rgba(16,185,129,0.15);border-color:rgba(16,185,129,0.4);color:var(--green)}
+.fb-btn.bad:active,.fb-btn.bad.active{background:rgba(244,63,94,0.15);border-color:rgba(244,63,94,0.4);color:var(--red)}
+
+/* META ROW */
+.meta-row{
+  display:flex;align-items:center;gap:10px;
+  font-size:10px;color:var(--text3);font-family:'Space Mono',monospace;
+  margin-bottom:10px;
+}
+.meta-dot{width:3px;height:3px;border-radius:50%;background:var(--text3)}
+
+/* THINKING */
+.thinking{
+  align-self:flex-start;
+  display:flex;align-items:center;gap:10px;
+  padding:12px 16px;background:var(--ai-bg);
+  border:1px solid var(--border);border-radius:4px 16px 16px 16px;
+  font-family:'Space Mono',monospace;font-size:12px;color:var(--text3);
+}
+.think-dots{display:flex;gap:4px}
+.think-dots span{
+  width:5px;height:5px;border-radius:50%;background:var(--accent);
+  animation:bounce 1.2s ease infinite;
+}
+.think-dots span:nth-child(2){animation-delay:0.2s}
+.think-dots span:nth-child(3){animation-delay:0.4s}
+@keyframes bounce{0%,80%,100%{transform:scale(0.6);opacity:0.4}40%{transform:scale(1);opacity:1}}
+
+/* ── INPUT ── */
+.input-zone{
+  padding:10px 14px 14px;
+  background:rgba(9,13,24,0.95);
+  border-top:1px solid var(--border);
+  flex-shrink:0;backdrop-filter:blur(10px);
+}
+.input-wrap{
+  display:flex;align-items:flex-end;gap:8px;
+  background:var(--s2);border:1.5px solid var(--border2);
+  border-radius:14px;padding:8px 8px 8px 14px;
+  transition:border-color 0.2s;
+}
+.input-wrap:focus-within{border-color:var(--accent)}
+#qinput{
+  flex:1;background:none;border:none;color:var(--text);
+  font-family:'Syne',sans-serif;font-size:14px;
+  outline:none;resize:none;max-height:100px;
+  line-height:1.5;padding-top:3px;
+}
+#qinput::placeholder{color:var(--text3)}
+.send-btn{
+  width:36px;height:36px;border-radius:9px;flex-shrink:0;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  transition:opacity 0.2s,transform 0.1s;
+  box-shadow:0 2px 12px rgba(79,142,247,0.3);
+}
+.send-btn:active{opacity:0.85;transform:scale(0.95)}
+.send-btn:disabled{opacity:0.35;cursor:not-allowed;transform:none}
+.send-btn svg{width:16px;height:16px}
+.input-hint{font-size:10px;color:var(--text3);font-family:'Space Mono',monospace;text-align:center;margin-top:7px;letter-spacing:0.3px}
+
+/* ── SYNC NOTICE ── */
+.sync-bar{
+  background:rgba(79,142,247,0.08);border-bottom:1px solid rgba(79,142,247,0.15);
+  padding:7px 14px;display:flex;align-items:center;gap:8px;
+  font-size:11px;color:var(--text2);font-family:'Space Mono',monospace;
+  flex-shrink:0;
+}
+.sync-bar svg{width:13px;height:13px;color:var(--accent);animation:rot 1.5s linear infinite;flex-shrink:0}
+
+/* ── TOAST ── */
+#toast{
+  position:fixed;bottom:80px;left:50%;transform:translateX(-50%);
+  padding:8px 16px;border-radius:8px;font-size:11px;font-weight:700;
+  z-index:9999;opacity:0;transition:opacity 0.25s;pointer-events:none;
+  font-family:'Space Mono',monospace;max-width:88%;text-align:center;
+}
+#toast.ok{background:rgba(16,185,129,0.9);color:#fff}
+#toast.err{background:rgba(244,63,94,0.9);color:#fff}
+#toast.info{background:rgba(79,142,247,0.9);color:#fff}
+
+/* ── EMPTY NO KNOWLEDGE ── */
+.no-know{
+  background:rgba(244,63,94,0.06);border:1px solid rgba(244,63,94,0.15);
+  border-radius:12px;padding:14px;margin-top:8px;
+  font-size:12px;color:#f87090;font-family:'Space Mono',monospace;
+  line-height:1.7;
+}
+</style>
+</head>
+<body>
+
+<!-- ── MODEL LOADING OVERLAY ── -->
+<div class="overlay" id="ov-load">
+  <div class="ov-logo">
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#4f8ef7" stroke-width="1.8" stroke-linecap="round">
+      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+      <line x1="1" y1="1" x2="23" y2="23"/>
+    </svg>
+  </div>
+  <div class="ov-title">BLIND</div>
+  <div class="ov-sub">Loading AI Engine</div>
+  <div class="spin"></div>
+  <div class="ov-msg" id="ov-msg">Loading Universal Sentence Encoder<br>First launch takes ~30 seconds</div>
+  <div class="ov-prog"><div class="ov-bar" id="ov-bar"></div></div>
+  <button id="retry-btn" onclick="retryBoot()" style="display:none;margin-top:20px;padding:11px 28px;background:linear-gradient(135deg,#4f8ef7,#7c5bf6);border:none;border-radius:10px;color:#fff;font-family:'Space Mono',monospace;font-size:13px;font-weight:700;cursor:pointer;letter-spacing:0.5px">Retry</button>
+</div>
+
+<!-- ── MAIN APP ── -->
+<div id="app" style="display:none;flex-direction:column;height:100vh">
+
+  <!-- HEADER -->
+  <div class="hdr">
+    <div class="hdr-l">
+      <div class="hdr-logo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f8ef7" stroke-width="2" stroke-linecap="round">
+          <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+          <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+          <line x1="1" y1="1" x2="23" y2="23"/>
+        </svg>
+      </div>
+      <div>
+        <div class="hdr-name">Blind</div>
+        <div class="hdr-tag">Knowledge AI</div>
+      </div>
+    </div>
+    <div class="hdr-r">
+      <div class="mpill">
+        <div class="mdot blink" id="mdot"></div>
+        <span id="mstatus">Loading</span>
+      </div>
+      <div class="kpill">
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+        <span class="knum" id="knum">0</span>
+      </div>
+      <button class="new-btn" onclick="newChat()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        New Chat
+      </button>
+    </div>
+  </div>
+
+  <!-- SYNC BAR (shown when syncing knowledge) -->
+  <div class="sync-bar" id="sync-bar" style="display:none">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1,4 1,10 7,10"/><path d="M3.51 15a9 9 0 1 0 .49-4.89"/></svg>
+    <span id="sync-msg">Syncing knowledge from Firebase...</span>
+  </div>
+
+  <!-- CHAT -->
+  <div id="chat">
+    <!-- WELCOME -->
+    <div id="welcome">
+      <div class="wlc-icon">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#4f8ef7" stroke-width="1.5" stroke-linecap="round">
+          <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+          <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+          <line x1="1" y1="1" x2="23" y2="23"/>
+        </svg>
+      </div>
+      <div class="wlc-title">Ask Blind</div>
+      <div class="wlc-sub">I answer from knowledge<br>you taught me. Nothing else.</div>
+      <div class="wlc-chips" id="suggestion-chips"></div>
+    </div>
+  </div>
+
+  <!-- INPUT -->
+  <div class="input-zone">
+    <div class="input-wrap">
+      <textarea id="qinput" placeholder="Ask anything..." rows="1" oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
+      <button class="send-btn" id="sendbtn" onclick="sendQuestion()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22,2 15,22 11,13 2,9"/></svg>
+      </button>
+    </div>
+    <div class="input-hint" id="input-hint">Trained on <span id="hint-count">0</span> knowledge chunks</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════
+const CFG = {
+  dbs: [
+    'https://blind-ai-from-scratch-default-rtdb.firebaseio.com',
+    'https://blind-ai-from-scratch-3-default-rtdb.firebaseio.com'
+  ],
+  root: 'blind_ai',
+  topK: 5,
+  DB_NAME: 'BlindCache',
+  DB_VER: 1,
+  STORE: 'embeddings'
+};
+
+// ═══════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════
+let model = null;
+let ready = false;
+let cache = []; // {id, db, embedding, topic, confidence, text}
+let cacheLoaded = false;
+let isThinking = false;
+let db = null; // IndexedDB
+
+// ═══════════════════════════════════════
+// INDEXEDDB CACHE
+// ═══════════════════════════════════════
+function openIDB() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(CFG.DB_NAME, CFG.DB_VER);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains(CFG.STORE)) {
+        d.createObjectStore(CFG.STORE, {keyPath:'uid'});
+      }
+    };
+    req.onsuccess = e => res(e.target.result);
+    req.onerror = () => rej(req.error);
+  });
+}
+
+async function idbGetAll() {
+  if (!db) return [];
+  return new Promise((res, rej) => {
+    const tx = db.transaction(CFG.STORE,'readonly');
+    const req = tx.objectStore(CFG.STORE).getAll();
+    req.onsuccess = () => res(req.result || []);
+    req.onerror = () => res([]);
+  });
+}
+
+async function idbPutAll(items) {
+  if (!db) return;
+  return new Promise((res, rej) => {
+    const tx = db.transaction(CFG.STORE,'readwrite');
+    const store = tx.objectStore(CFG.STORE);
+    items.forEach(item => store.put(item));
+    tx.oncomplete = () => res();
+    tx.onerror = () => res();
+  });
+}
+
+async function idbClear() {
+  if (!db) return;
+  return new Promise(res => {
+    const tx = db.transaction(CFG.STORE,'readwrite');
+    tx.objectStore(CFG.STORE).clear();
+    tx.oncomplete = () => res();
+  });
+}
+
+// ═══════════════════════════════════════
+// FIREBASE REST
+// ═══════════════════════════════════════
+async function fbGet(dbIdx, path) {
+  const r = await fetch(`${CFG.dbs[dbIdx]}/${CFG.root}/${path}.json`);
+  if (!r.ok) throw new Error('FB error '+r.status);
+  return r.json();
+}
+
+async function fbPatch(dbIdx, path, data) {
+  await fetch(`${CFG.dbs[dbIdx]}/${CFG.root}/${path}.json`, {
+    method:'PATCH',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(data)
+  });
+}
+
+// ═══════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════
+async function boot() {
+  setBar(10);
+  db = await openIDB().catch(()=>null);
+  setBar(20);
+  setMsg('Loading neural network...');
+  try {
+    model = await use.load();
+    ready = true;
+    setBar(80);
+    setMsg('Syncing knowledge...');
+    await syncKnowledge();
+    setBar(100);
+    document.getElementById('ov-load').style.display = 'none';
+    document.getElementById('app').style.display = 'flex';
+    setModel('on','Ready');
+    updateHint();
+    buildSuggestions();
+  } catch(e) {
+    setMsg('Failed to load model.\nOpen from GitHub Pages URL, not local file.');
+    document.getElementById('retry-btn').style.display='block';
+    console.error(e);
+  }
+}
+
+function retryBoot() {
+  document.getElementById('retry-btn').style.display='none';
+  setMsg('Retrying...');
+  setBar(0);
+  boot();
+}
+
+function setMsg(t){document.getElementById('ov-msg').textContent=t}
+function setBar(p){document.getElementById('ov-bar').style.width=p+'%'}
+function setModel(c,t){
+  const d=document.getElementById('mdot');
+  d.className='mdot'+(c?' '+c:'');
+  document.getElementById('mstatus').textContent=t;
+}
+
+// ═══════════════════════════════════════
+// SYNC KNOWLEDGE FROM FIREBASE → CACHE
+// ═══════════════════════════════════════
+async function syncKnowledge() {
+  // Check IndexedDB first
+  const cached = await idbGetAll();
+  if (cached.length > 0) {
+    cache = cached;
+    updateCount();
+    return;
+  }
+  // If empty, fetch from Firebase
+  await fetchFromFirebase();
+}
+
+async function fetchFromFirebase() {
+  showSyncBar('Syncing knowledge from Firebase...');
+  try {
+    const [d1, d2] = await Promise.all([
+      fbGet(0,'knowledge').catch(()=>null),
+      fbGet(1,'knowledge').catch(()=>null)
+    ]);
+    cache = [];
+    if (d1) for(const[id,c]of Object.entries(d1)) {
+      if(c&&c.embedding) cache.push({uid:'db0_'+id,id,db:0,embedding:c.embedding,topic:c.topic||'General',confidence:c.confidence||0.5,text:c.text||''});
+    }
+    if (d2) for(const[id,c]of Object.entries(d2)) {
+      if(c&&c.embedding) cache.push({uid:'db1_'+id,id,db:1,embedding:c.embedding,topic:c.topic||'General',confidence:c.confidence||0.5,text:c.text||''});
+    }
+    if (cache.length > 0) await idbPutAll(cache);
+    updateCount();
+    hideSyncBar();
+  } catch(e) {
+    hideSyncBar();
+    toast('Could not sync knowledge','err');
+  }
+}
+
+async function forceSync() {
+  await idbClear();
+  cache = [];
+  await fetchFromFirebase();
+  buildSuggestions();
+  toast('Knowledge synced — '+cache.length+' chunks','ok');
+}
+
+function showSyncBar(msg){
+  document.getElementById('sync-bar').style.display='flex';
+  document.getElementById('sync-msg').textContent=msg;
+}
+function hideSyncBar(){document.getElementById('sync-bar').style.display='none'}
+
+function updateCount(){
+  document.getElementById('knum').textContent=cache.length;
+  document.getElementById('hint-count').textContent=cache.length;
+}
+function updateHint(){updateCount()}
+
+// ═══════════════════════════════════════
+// SUGGESTIONS
+// ═══════════════════════════════════════
+function buildSuggestions() {
+  const topics = [...new Set(cache.map(c=>c.topic).filter(Boolean))].slice(0,4);
+  const el = document.getElementById('suggestion-chips');
+  if (!topics.length) {
+    el.innerHTML = '<div style="font-size:11px;color:var(--text3);font-family:\'Space Mono\',monospace">No knowledge yet. Train Blind first.</div>';
+    return;
+  }
+  el.innerHTML = topics.map(t=>`<div class="chip" onclick="askSuggestion('${t}')">${t}</div>`).join('');
+}
+
+function askSuggestion(topic) {
+  document.getElementById('qinput').value = 'What do you know about '+topic+'?';
+  sendQuestion();
+}
+
+// ═══════════════════════════════════════
+// COSINE SIMILARITY
+// ═══════════════════════════════════════
+function cosine(a, b) {
+  let dot=0,ma=0,mb=0;
+  for(let i=0;i<a.length;i++){dot+=a[i]*b[i];ma+=a[i]*a[i];mb+=b[i]*b[i]}
+  const d=Math.sqrt(ma)*Math.sqrt(mb);
+  return d===0?0:dot/d;
+}
+
+// ═══════════════════════════════════════
+// SEARCH
+// ═══════════════════════════════════════
+async function search(question) {
+  const emb = await model.embed([question]);
+  const arr = await emb.array();
+  emb.dispose();
+  const qvec = arr[0];
+
+  const scored = cache.map(c=>({...c,score:cosine(qvec,c.embedding)}));
+  scored.sort((a,b)=>b.score-a.score);
+  return scored.slice(0,CFG.topK);
+}
+
+// ═══════════════════════════════════════
+// RESPONSE COMPOSITION
+// ═══════════════════════════════════════
+function compose(question, chunks) {
+  if (!chunks.length) return {text:"I have no knowledge to answer this. Train me first using Blind Train.", conf:0, sources:[]};
+
+  const top = chunks[0];
+  const conf = Math.round(top.score * 100);
+  const sources = [...new Set(chunks.map(c=>({topic:c.topic,db:c.db})))];
+
+  // Combine relevant chunks
+  const texts = chunks.filter(c=>c.score>0.3).map(c=>c.text);
+  let answer = '';
+
+  if (top.score > 0.70) {
+    answer = texts.slice(0,2).join(' ');
+  } else if (top.score > 0.45) {
+    answer = texts.slice(0,3).join(' ');
+  } else {
+    answer = 'My knowledge on this is limited. Here is what I found: ' + texts[0];
+  }
+
+  return {text:answer.trim(), conf, sources, chunksUsed:chunks.map(c=>({id:c.id,db:c.db,score:c.score}))};
+}
+
+// ═══════════════════════════════════════
+// EMPHASIZE KEY WORDS
+// ═══════════════════════════════════════
+function emphasize(text, question) {
+  const qWords = new Set(
+    question.toLowerCase().split(/\s+/).filter(w=>w.length>3)
+  );
+  const sentences = text.split(/(?<=\.)\s+/);
+  if (!sentences.length) return text;
+
+  // Make first sentence larger
+  let out = `<span class="lead">${sentences[0]}</span>`;
+
+  if (sentences.length > 1) {
+    const rest = sentences.slice(1).join(' ');
+    // Bold words matching query or long technical terms
+    const bolded = rest.replace(/\b(\w{7,})\b/g, (w) => {
+      const lw = w.toLowerCase();
+      if (qWords.has(lw) || /^[A-Z]/.test(w)) return `<strong class="term">${w}</strong>`;
+      return w;
+    });
+    out += ' ' + bolded;
+  }
+  return out;
+}
+
+// ═══════════════════════════════════════
+// SEND QUESTION
+// ═══════════════════════════════════════
+async function sendQuestion() {
+  if (!ready || isThinking) return;
+  const q = document.getElementById('qinput').value.trim();
+  if (!q) return;
+
+  if (cache.length === 0) {
+    toast('No knowledge loaded. Sync first.','err');
+    return;
+  }
+
+  // Clear welcome
+  const wlc = document.getElementById('welcome');
+  if (wlc) wlc.remove();
+
+  document.getElementById('qinput').value = '';
+  autoResize(document.getElementById('qinput'));
+  document.getElementById('sendbtn').disabled = true;
+  isThinking = true;
+
+  // Add user message
+  addUserMsg(q);
+
+  // Add thinking
+  const thinkEl = addThinking();
+
+  try {
+    const t0 = Date.now();
+    const chunks = await search(q);
+    const result = compose(q, chunks);
+    const ms = Date.now()-t0;
+
+    thinkEl.remove();
+    addAIMsg(q, result, ms);
+
+  } catch(e) {
+    thinkEl.remove();
+    addAIMsg(q,{text:'Search failed: '+e.message,conf:0,sources:[]},0);
+  }
+
+  isThinking = false;
+  document.getElementById('sendbtn').disabled = false;
+}
+
+// ═══════════════════════════════════════
+// ADD MESSAGES
+// ═══════════════════════════════════════
+function addUserMsg(text) {
+  const chat = document.getElementById('chat');
+  const wrap = document.createElement('div');
+  wrap.className = 'msg-wrap msg-user';
+  wrap.innerHTML = `
+    <div class="msg-label right">You</div>
+    <div class="bubble-user">${escHtml(text)}</div>`;
+  chat.appendChild(wrap);
+  scrollBottom();
+}
+
+function addThinking() {
+  const chat = document.getElementById('chat');
+  const el = document.createElement('div');
+  el.className = 'thinking';
+  el.innerHTML = `
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
+    Searching knowledge
+    <div class="think-dots"><span></span><span></span><span></span></div>`;
+  chat.appendChild(el);
+  scrollBottom();
+  return el;
+}
+
+function addAIMsg(question, result, ms) {
+  const chat = document.getElementById('chat');
+  const wrap = document.createElement('div');
+  wrap.className = 'msg-wrap msg-ai';
+
+  const confColor = result.conf>70?'var(--green)':result.conf>45?'var(--yellow)':'var(--red)';
+  const sourceChips = (result.sources||[]).map((s,i)=>`<span class="src${s.db===1?' db2':''}">${s.topic||'General'} · DB${s.db+1}</span>`).join('');
+  const msgId = 'msg_'+Date.now();
+
+  wrap.innerHTML = `
+    <div class="msg-label">Blind</div>
+    <div class="answer-card" id="${msgId}">
+      <div class="answer-body">
+        <div class="meta-row">
+          <span>${result.conf}% confidence</span>
+          <div class="meta-dot"></div>
+          <span>${ms}ms</span>
+          <div class="meta-dot"></div>
+          <span>${cache.length} chunks searched</span>
+        </div>
+        <div class="conf-row">
+          <span class="conf-label">Confidence</span>
+          <div class="conf-track"><div class="conf-fill" style="width:${result.conf}%;background:${confColor}"></div></div>
+          <span class="conf-pct" style="color:${confColor}">${result.conf}%</span>
+        </div>
+        ${sourceChips ? `<div class="sources">${sourceChips}</div>` : ''}
+        <div class="answer-text">${emphasize(result.text, question)}</div>
+      </div>
+      <div class="feedback-row">
+        <span class="fb-label">Was this helpful?</span>
+        <button class="fb-btn good" onclick="feedback('${msgId}',true,this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
+          Yes
+        </button>
+        <button class="fb-btn bad" onclick="feedback('${msgId}',false,this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3H10z"/><path d="M17 2h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg>
+          No
+        </button>
+      </div>
+    </div>`;
+
+  // Store result data on element
+  wrap._result = result;
+  chat.appendChild(wrap);
+  scrollBottom();
+}
+
+// ═══════════════════════════════════════
+// FEEDBACK
+// ═══════════════════════════════════════
+async function feedback(msgId, good, btn) {
+  // Visual feedback
+  const card = document.getElementById(msgId);
+  card.querySelectorAll('.fb-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+
+  // Find the parent wrap to get result data
+  const wrap = card.parentElement;
+  const result = wrap._result;
+  if (!result || !result.chunksUsed) return;
+
+  // Update confidence in Firebase for used chunks
+  const delta = good ? 0.05 : -0.03;
+  for (const cu of result.chunksUsed) {
+    // Update in cache
+    const cached = cache.find(c=>c.id===cu.id && c.db===cu.db);
+    if (cached) {
+      cached.confidence = Math.max(0.1, Math.min(1.0, (cached.confidence||0.5)+delta));
+      // Update Firebase
+      try {
+        await fbPatch(cu.db, `knowledge/${cu.id}`, {confidence: cached.confidence});
+      } catch(e) {}
+      // Update IndexedDB
+      const idbItem = cache.find(c=>c.id===cu.id&&c.db===cu.db);
+      if (idbItem) await idbPutAll([idbItem]);
+    }
+  }
+  toast(good?'Feedback saved — confidence updated':'Feedback saved — noted','ok');
+}
+
+// ═══════════════════════════════════════
+// NEW CHAT
+// ═══════════════════════════════════════
+function newChat() {
+  const chat = document.getElementById('chat');
+  chat.innerHTML = `
+    <div id="welcome" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 20px;text-align:center">
+      <div class="wlc-icon">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#4f8ef7" stroke-width="1.5" stroke-linecap="round">
+          <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+          <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+          <line x1="1" y1="1" x2="23" y2="23"/>
+        </svg>
+      </div>
+      <div class="wlc-title">Ask Blind</div>
+      <div class="wlc-sub">I answer from knowledge<br>you taught me. Nothing else.</div>
+      <div class="wlc-chips" id="suggestion-chips"></div>
+    </div>`;
+  buildSuggestions();
+}
+
+// ═══════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════
+function handleKey(e) {
+  if (e.key==='Enter' && !e.shiftKey) {e.preventDefault();sendQuestion();}
+}
+
+function autoResize(el) {
+  el.style.height='auto';
+  el.style.height=Math.min(el.scrollHeight,100)+'px';
+}
+
+function scrollBottom() {
+  const c=document.getElementById('chat');
+  setTimeout(()=>c.scrollTop=c.scrollHeight,50);
+}
+
+function escHtml(t){
+  return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function toast(msg,type='info'){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.className=type;t.style.opacity='1';
+  setTimeout(()=>t.style.opacity='0',3000);
+}
+
+// ═══════════════════════════════════════
+// START
+// ═══════════════════════════════════════
+boot();
+</script>
+</body>
+</html>
