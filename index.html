@@ -481,15 +481,34 @@ async function fbPatch(dbIdx, path, data) {
 // BOOT
 // ═══════════════════════════════════════
 async function boot() {
-  setBar(10);
+  setBar(5);
   db = await openIDB().catch(()=>null);
-  setBar(20);
-  setMsg('Loading neural network...');
+  setBar(10);
+
   try {
-    model = await use.load();
+    // Force CPU backend — more stable on Android WebView
+    setMsg('Setting up AI engine...');
+    await tf.setBackend('cpu');
+    await tf.ready();
+    setBar(20);
+
+    // Animate bar while model loads (may take time on slow connection)
+    setMsg('Loading neural network...\nIf cached this takes seconds.\nFirst time may take 1-2 minutes.');
+    let fakeP = 20;
+    const ticker = setInterval(() => {
+      if (fakeP < 70) { fakeP += 1; setBar(fakeP); }
+    }, 1200);
+
+    // 4-minute timeout
+    model = await Promise.race([
+      use.load(),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 240000))
+    ]);
+
+    clearInterval(ticker);
     ready = true;
     setBar(80);
-    setMsg('Syncing knowledge...');
+    setMsg('Syncing knowledge from Firebase...');
     await syncKnowledge();
     setBar(100);
     document.getElementById('ov-load').style.display = 'none';
@@ -497,15 +516,20 @@ async function boot() {
     setModel('on','Ready');
     updateHint();
     buildSuggestions();
+
   } catch(e) {
-    setMsg('Failed to load model.\nOpen from GitHub Pages URL, not local file.');
-    document.getElementById('retry-btn').style.display='block';
+    const msg = e.message === 'timeout'
+      ? 'Model download timed out.\nYour connection may be slow.\nTap Retry — cached loads are instant.'
+      : 'Failed to load.\nMake sure you are on GitHub Pages URL.\nTap Retry to try again.';
+    setMsg(msg);
+    document.getElementById('retry-btn').style.display = 'block';
+    setBar(0);
     console.error(e);
   }
 }
 
 function retryBoot() {
-  document.getElementById('retry-btn').style.display='none';
+  document.getElementById('retry-btn').style.display = 'none';
   setMsg('Retrying...');
   setBar(0);
   boot();
